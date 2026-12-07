@@ -1,0 +1,64 @@
+name: Build ISO
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the ISO profile
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build the x86_64 ISO
+        shell: bash
+        run: |
+          mkdir -p out
+          docker run --rm --privileged -i \
+            --volume "${GITHUB_WORKSPACE}/build:/profile:ro" \
+            --volume "${GITHUB_WORKSPACE}/out:/out" \
+            archlinux:base-devel bash -euo pipefail <<'ARCH'
+          pacman-key --init
+          pacman -Syu --noconfirm --needed archiso git
+
+          useradd --create-home builder
+          printf 'builder ALL=(root) NOPASSWD: /usr/bin/pacman\n' >/etc/sudoers.d/ci-builder
+          chmod 0440 /etc/sudoers.d/ci-builder
+          install -d -m 0755 -o builder -g builder /tmp/astridos-repo
+
+          while read -r package revision; do
+            source_dir="/home/builder/$package"
+            runuser -u builder -- git clone "https://aur.archlinux.org/$package.git" "$source_dir"
+            runuser -u builder -- git -C "$source_dir" checkout --detach "$revision"
+            (
+              cd "$source_dir"
+              runuser -u builder -- env PKGDEST=/tmp/astridos-repo \
+                makepkg --syncdeps --noconfirm --clean
+            )
+          done <<'PACKAGES'
+          ckbcomp 1b07c353a7a0352a5532315802ce9b895d73f29b
+          calamares 167151beb537c06cb75c8dbfd409799ba308bb66
+          yay-bin a2812a593d4017a657bbedf98761db78072b5e4c
+          PACKAGES
+          repo-add /tmp/astridos-repo/astridos.db.tar.gz /tmp/astridos-repo/*.pkg.tar.zst
+
+          sed '/^\[astridos\]/,$s|^Server = .*|Server = file:///tmp/astridos-repo|' \
+            /profile/pacman.conf >/tmp/astridos-pacman.conf
+          mkarchiso -v -m iso -C /tmp/astridos-pacman.conf -w /tmp/archiso-work -o /out /profile
+          ARCH
+
+      - name: Upload the ISO
+        uses: actions/upload-artifact@v7
+        with:
+          name: astridos-x86_64-iso
+          path: out/*.iso
+          if-no-files-found: error
+          compression-level: 0

@@ -16,9 +16,6 @@ bootstrap_tarball_compression=('zstd' '-c' '-T0' '--auto-threads=logical' '--lon
 kernel_params_aarch64="clk_ignore_unused pd_ignore_unused arm64.nopauth"
 file_permissions=(
   ["/etc/shadow"]="0:0:400"
-  ["/etc/gshadow"]="0:0:400"
-  ["/etc/sudoers.d/g_wheel"]="0:0:440"
-  ["/home/liveuser"]="1000:1000:750"
   ["/root"]="0:0:750"
   ["/root/.automated_script.sh"]="0:0:755"
   ["/root/.gnupg"]="0:0:700"
@@ -26,3 +23,12 @@ file_permissions=(
   ["/usr/local/bin/Installation_guide"]="0:0:755"
   ["/usr/local/bin/livecd-sound"]="0:0:755"
 )
+
+# mkarchiso creates and sets permissions on liveuser's home after installing packages.
+# Apply permissions to local account overrides only when the profile supplies them.
+if [[ -f "${BASH_SOURCE[0]%/*}/airootfs/etc/gshadow" ]]; then
+  file_permissions["/etc/gshadow"]="0:0:400"
+fi
+if [[ -f "${BASH_SOURCE[0]%/*}/airootfs/etc/sudoers.d/g_wheel" ]]; then
+  file_permissions["/etc/sudoers.d/g_wheel"]="0:0:440"
+fi

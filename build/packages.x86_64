@@ -131,6 +131,8 @@ yay
 calamares
 xorg-server
 xorg-xinit
+lightdm
+lightdm-gtk-greeter
 openbox
 picom
 tint2
